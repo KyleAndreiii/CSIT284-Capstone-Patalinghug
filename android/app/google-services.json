@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "792257134887",
+    "firebase_url": "https://flutter-apps-74e2a-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "flutter-apps-74e2a",
+    "storage_bucket": "flutter-apps-74e2a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:792257134887:android:ecc6d17435c6ab1f716902",
+        "android_client_info": {
+          "package_name": "com.example.capstone_patalinghug"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBu58u7azlebrv0Eoeo-JtxmQ-cyo9WGS4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,15 +1,15 @@
 class ClassSession {
-  final String id;
-  final String title;
-  final String date;
-  final String time;
-  final String room;
+  final String sessionId;
+  final String className;
+  final String section;
+  final DateTime createdAt;
+  final bool isActive;
 
   const ClassSession({
-    required this.id,
-    required this.title,
-    required this.date,
-    required this.time,
-    required this.room,
+    required this.sessionId,
+    required this.className,
+    required this.section,
+    required this.createdAt,
+    required this.isActive,
   });
 }
