@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/dummy_data.dart';
+import '../models/qr_payload.dart';
 import '../services/attendance_service.dart';
 import '../widgets/class_info_card.dart';
 import 'scanner_screen.dart';
@@ -37,8 +38,8 @@ class _StudentScreenState extends State<StudentScreen> {
 
     if (!mounted || scanned == null) return;
 
-    final sessionId = _service.parseQrPayload(scanned);
-    if (sessionId == null) {
+    final payload = QrPayload.tryParse(scanned);
+    if (payload == null) {
       setState(() {
         _resultIsSuccess = false;
         _resultMessage = 'Invalid QR code. Please scan the teacher\'s QR code.';
@@ -47,20 +48,34 @@ class _StudentScreenState extends State<StudentScreen> {
     }
 
     final result = _service.markAttendance(
-      sessionId: sessionId,
+      payload: payload,
       studentId: studentId,
     );
 
+    final (isSuccess, message) = switch (result) {
+      MarkResult.present => (
+          true,
+          'Attendance recorded for $studentId. Status: Present.',
+        ),
+      MarkResult.late => (
+          true,
+          'Attendance recorded for $studentId. Status: Late.',
+        ),
+      MarkResult.duplicate => (
+          false,
+          'Attendance for $studentId was already recorded for this session.',
+        ),
+      MarkResult.notEnrolled => (
+          false,
+          'Student ID $studentId is not on the class roster.',
+        ),
+      MarkResult.expired => (false, 'This QR code has expired.'),
+      MarkResult.closed => (false, 'This session is closed.'),
+    };
+
     setState(() {
-      switch (result) {
-        case MarkResult.success:
-          _resultIsSuccess = true;
-          _resultMessage = 'Attendance recorded for $studentId.';
-        case MarkResult.duplicate:
-          _resultIsSuccess = false;
-          _resultMessage =
-              'Attendance for $studentId was already recorded for this session.';
-      }
+      _resultIsSuccess = isSuccess;
+      _resultMessage = message;
     });
   }
 
@@ -84,6 +99,9 @@ class _StudentScreenState extends State<StudentScreen> {
                 decoration: InputDecoration(
                   labelText: 'Student ID',
                   hintText: DummyData.sampleStudentIds.first,
+                  helperText:
+                      'Sample IDs: ${DummyData.sampleStudentIds.join(', ')}',
+                  helperMaxLines: 2,
                   border: const OutlineInputBorder(),
                 ),
                 validator: (value) {

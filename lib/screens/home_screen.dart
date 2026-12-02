@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../widgets/class_info_card.dart';
-import 'attendance_list_screen.dart';
+import 'session_history_screen.dart';
 import 'student_screen.dart';
 import 'teacher_screen.dart';
 
@@ -36,9 +36,9 @@ class HomeScreen extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             OutlinedButton.icon(
-              onPressed: () => _open(context, const AttendanceListScreen()),
-              icon: const Icon(Icons.list_alt),
-              label: const Text('Attendance List'),
+              onPressed: () => _open(context, const SessionHistoryScreen()),
+              icon: const Icon(Icons.history),
+              label: const Text('Session History'),
             ),
           ],
         ),

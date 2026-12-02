@@ -1,25 +1,28 @@
 import 'package:flutter/material.dart';
 
+import '../data/dummy_data.dart';
 import '../models/attendance_record.dart';
+import '../utils/format.dart';
 
-/// One row in the attendance list.
+/// One row for a student who checked in.
 class AttendanceTile extends StatelessWidget {
   final AttendanceRecord record;
 
   const AttendanceTile({super.key, required this.record});
 
-  String _formatTime(DateTime t) {
-    String two(int n) => n.toString().padLeft(2, '0');
-    return '${t.year}-${two(t.month)}-${two(t.day)} '
-        '${two(t.hour)}:${two(t.minute)}:${two(t.second)}';
-  }
-
   @override
   Widget build(BuildContext context) {
+    final isLate = record.status == 'Late';
+    final name = DummyData.roster[record.studentId];
+
     return ListTile(
-      leading: const Icon(Icons.person),
+      leading: Icon(isLate ? Icons.schedule : Icons.check_circle),
       title: Text(record.studentId),
-      subtitle: Text(_formatTime(record.timestamp)),
+      subtitle: Text(
+        name == null
+            ? formatDateTime(record.timestamp)
+            : '$name  |  ${formatDateTime(record.timestamp)}',
+      ),
       trailing: Chip(label: Text(record.status)),
     );
   }
