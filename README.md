@@ -77,7 +77,7 @@ A Flutter mobile application that lets a teacher generate a QR code for a class 
 3. **Configure Firebase**
    - The repository already contains `lib/firebase_options.dart` and `android/app/google-services.json` for the project's Firebase project, so you can run the app as-is.
    - To use your own Firebase project instead: create a project in the Firebase console, enable **Cloud Firestore**, then run `flutterfire configure` to regenerate `lib/firebase_options.dart`.
-   - Make sure your Firestore security rules allow reads and writes for the `sessions` and `attendance` collections while testing.
+   - The Firestore security rules used by the project are in `firestore.rules`. Make sure your rules allow reads and writes for the `sessions` and `attendance` collections while testing.
 4. **Run the app**
    ```bash
    flutter run
