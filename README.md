@@ -2,7 +2,7 @@
 
 **Course:** CSIT284
 **Name:** Patalinghug, Kyle Andrei F.
-**Workstation Number:** WS-__ <!-- TODO: replace with your workstation number -->
+**Workstation Number:** WS-42 <!-- TODO: replace with your workstation number -->
 
 ## Project Description
 A Flutter app that lets a teacher start a class session and mark students present.
