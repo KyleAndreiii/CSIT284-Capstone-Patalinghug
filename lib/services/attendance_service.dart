@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
 import '../data/dummy_data.dart';
@@ -7,20 +8,58 @@ import '../models/qr_payload.dart';
 
 enum MarkResult { present, late, duplicate, notEnrolled, expired, closed }
 
-/// Holds sessions and attendance records in memory.
-/// When Firestore is added, the internals of this class are replaced.
+/// Keeps a live copy of the Firestore data so the screens can read it.
 class AttendanceService extends ChangeNotifier {
-  AttendanceService._();
+  AttendanceService._() {
+    _db.collection('sessions').snapshots().listen((snapshot) {
+      _sessions
+        ..clear()
+        ..addAll(snapshot.docs.map((doc) {
+          final data = doc.data();
+          return ClassSession(
+            sessionId: doc.id,
+            className: data['className'] as String,
+            section: data['section'] as String,
+            createdAt: (data['createdAt'] as Timestamp).toDate(),
+            expiresAt: (data['expiresAt'] as Timestamp).toDate(),
+            isActive: data['isActive'] as bool,
+          );
+        }));
+      notifyListeners();
+    }, onError: (Object e) => debugPrint('Sessions error: $e'));
+
+    _db.collection('attendance').snapshots().listen((snapshot) {
+      _records
+        ..clear()
+        // Skip documents saved without a session ID (old test data).
+        ..addAll(snapshot.docs
+            .where((doc) => doc.data()['sessionId'] != null)
+            .map((doc) {
+          final data = doc.data();
+          return AttendanceRecord(
+            attendanceId: doc.id,
+            sessionId: data['sessionId'] as String,
+            studentId: data['studentId'] as String,
+            status: data['status'] as String,
+            timestamp: (data['timestamp'] as Timestamp).toDate(),
+          );
+        }))
+        ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
+      notifyListeners();
+    }, onError: (Object e) => debugPrint('Attendance error: $e'));
+  }
 
   static final AttendanceService instance = AttendanceService._();
 
+  final FirebaseFirestore _db = FirebaseFirestore.instance;
   final List<ClassSession> _sessions = [];
   final List<AttendanceRecord> _records = [];
-  String? _currentSessionId;
 
-  /// The session the teacher created most recently on this device.
-  ClassSession? get currentSession =>
-      _currentSessionId == null ? null : sessionById(_currentSessionId!);
+  /// The most recently created session.
+  ClassSession? get currentSession {
+    final list = sessions;
+    return list.isEmpty ? null : list.first;
+  }
 
   /// All known sessions, newest first.
   List<ClassSession> get sessions {
@@ -37,37 +76,37 @@ class AttendanceService extends ChangeNotifier {
   }
 
   /// Creates a new session and closes any session that was still active.
-  ClassSession createSession() {
-    for (var i = 0; i < _sessions.length; i++) {
-      if (_sessions[i].isActive) {
-        _sessions[i] = _sessions[i].copyWith(isActive: false);
-      }
+  Future<void> createSession() {
+    final batch = _db.batch();
+    for (final s in _sessions.where((s) => s.isActive)) {
+      batch.update(
+        _db.collection('sessions').doc(s.sessionId),
+        {'isActive': false},
+      );
     }
 
     final now = DateTime.now();
-    final session = ClassSession(
-      sessionId: 'SES-${now.millisecondsSinceEpoch}',
-      className: DummyData.className,
-      section: DummyData.section,
-      createdAt: now,
-      expiresAt: now.add(
-        const Duration(minutes: DummyData.sessionDurationMinutes),
-      ),
-      isActive: true,
+    batch.set(
+      _db.collection('sessions').doc('SES-${now.millisecondsSinceEpoch}'),
+      {
+        'className': DummyData.className,
+        'section': DummyData.section,
+        'createdAt': Timestamp.fromDate(now),
+        'expiresAt': Timestamp.fromDate(
+          now.add(const Duration(minutes: DummyData.sessionDurationMinutes)),
+        ),
+        'isActive': true,
+      },
     );
-
-    _sessions.add(session);
-    _currentSessionId = session.sessionId;
-    notifyListeners();
-    return session;
+    return batch.commit();
   }
 
   /// Closes a session so no more attendance can be recorded.
-  void closeSession(String sessionId) {
-    final index = _sessions.indexWhere((s) => s.sessionId == sessionId);
-    if (index == -1) return;
-    _sessions[index] = _sessions[index].copyWith(isActive: false);
-    notifyListeners();
+  Future<void> closeSession(String sessionId) {
+    return _db
+        .collection('sessions')
+        .doc(sessionId)
+        .update({'isActive': false});
   }
 
   /// The text that is encoded inside the QR code.
@@ -80,57 +119,44 @@ class AttendanceService extends ChangeNotifier {
   }
 
   /// Validates and records attendance for one student.
-  MarkResult markAttendance({
+  Future<MarkResult> markAttendance({
     required QrPayload payload,
     required String studentId,
-  }) {
+  }) async {
     if (!DummyData.roster.containsKey(studentId)) {
       return MarkResult.notEnrolled;
     }
 
-    final localSession = sessionById(payload.sessionId);
-    if (localSession != null && !localSession.isActive) {
-      return MarkResult.closed;
-    }
+    final sessionRef = _db.collection('sessions').doc(payload.sessionId);
+    // One document per student per session, so duplicates are impossible.
+    final recordRef =
+        _db.collection('attendance').doc('${payload.sessionId}_$studentId');
 
-    final now = DateTime.now();
-    if (!now.isBefore(payload.expiresAt)) {
-      return MarkResult.expired;
-    }
+    return _db.runTransaction<MarkResult>((transaction) async {
+      final session = await transaction.get(sessionRef);
+      final data = session.data();
+      if (data == null || data['isActive'] != true) return MarkResult.closed;
 
-    final alreadyMarked = _records.any(
-      (r) => r.sessionId == payload.sessionId && r.studentId == studentId,
-    );
-    if (alreadyMarked) return MarkResult.duplicate;
+      final now = DateTime.now();
+      if (!now.isBefore((data['expiresAt'] as Timestamp).toDate())) {
+        return MarkResult.expired;
+      }
 
-    // A student's phone has not seen this session before, so remember it.
-    if (localSession == null) {
-      _sessions.add(
-        ClassSession(
-          sessionId: payload.sessionId,
-          className: DummyData.className,
-          section: DummyData.section,
-          createdAt: payload.createdAt,
-          expiresAt: payload.expiresAt,
-          isActive: true,
-        ),
-      );
-    }
+      final record = await transaction.get(recordRef);
+      if (record.exists) return MarkResult.duplicate;
 
-    final isLate = now.difference(payload.createdAt) >
-        const Duration(minutes: DummyData.lateAfterMinutes);
+      final isLate =
+          now.difference((data['createdAt'] as Timestamp).toDate()) >
+              const Duration(minutes: DummyData.lateAfterMinutes);
 
-    _records.add(
-      AttendanceRecord(
-        attendanceId: 'ATT-${now.microsecondsSinceEpoch}',
-        sessionId: payload.sessionId,
-        studentId: studentId,
-        status: isLate ? 'Late' : 'Present',
-        timestamp: now,
-      ),
-    );
-    notifyListeners();
-    return isLate ? MarkResult.late : MarkResult.present;
+      transaction.set(recordRef, {
+        'sessionId': payload.sessionId,
+        'studentId': studentId,
+        'status': isLate ? 'Late' : 'Present',
+        'timestamp': Timestamp.fromDate(now),
+      });
+      return isLate ? MarkResult.late : MarkResult.present;
+    });
   }
 
   /// Records for one session, in the order they were saved.

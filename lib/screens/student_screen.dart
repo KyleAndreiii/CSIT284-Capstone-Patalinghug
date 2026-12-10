@@ -47,10 +47,22 @@ class _StudentScreenState extends State<StudentScreen> {
       return;
     }
 
-    final result = _service.markAttendance(
-      payload: payload,
-      studentId: studentId,
-    );
+    final MarkResult result;
+    try {
+      result = await _service.markAttendance(
+        payload: payload,
+        studentId: studentId,
+      );
+    } catch (e) {
+      debugPrint('Mark attendance error: $e');
+      if (!mounted) return;
+      setState(() {
+        _resultIsSuccess = false;
+        _resultMessage = 'Could not save. Check your internet and try again.';
+      });
+      return;
+    }
+    if (!mounted) return;
 
     final (isSuccess, message) = switch (result) {
       MarkResult.present => (
