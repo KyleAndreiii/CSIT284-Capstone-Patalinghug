@@ -96,8 +96,6 @@ A Flutter mobile application that lets a teacher generate a QR code for a class 
 
 ## Screenshots
 
-> Add your screenshots to `docs/screenshots/` using these file names.
-
 | Home | Teacher (QR code) |
 |---|---|
 | ![Home](docs/screenshots/home.png) | ![Teacher](docs/screenshots/teacher-qr.png) |
